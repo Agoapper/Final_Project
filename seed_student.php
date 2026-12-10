@@ -2,13 +2,13 @@
 // seed_school.php — run ONCE, then delete this file
 include 'config.php';
 
-$email = 'school_test@gmail.com';
-$password = password_hash('school123', PASSWORD_DEFAULT);
-$role = 'school';
+$email = 'student_test@gmail.com';
+$password = password_hash('student123', PASSWORD_DEFAULT);
+$role = 'student';
 
 $stmt = mysqli_prepare($conn, "INSERT INTO `User` (email, password_hash, role) VALUES (?, ?, ?)");
 mysqli_stmt_bind_param($stmt, "sss", $email, $password, $role);
 mysqli_stmt_execute($stmt);
 
-echo "School account created. Email: school_test@gmail.com, Password: school123. Delete this file now!";
+echo "Student account created. Email: student_test@gmail.com, Password: school123. Delete this file now!";
 ?>

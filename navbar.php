@@ -16,7 +16,7 @@
                     <?= htmlspecialchars($_SESSION['email']) ?>
                     <span class="badge bg-secondary"><?= htmlspecialchars($_SESSION['role']) ?></span>
                 </span>
-                <a href="logout.php" class="btn btn-danger btn-sm">Logout</a>
+                <a href="../logout.php" class="btn btn-danger btn-sm">Logout</a>
             <?php else: ?>
                 <a href="login.php" class="btn btn-outline-light btn-sm">Login</a>
             <?php endif; ?>
