@@ -2,6 +2,8 @@
 // student/launch_internship.php
 include '../auth.php';
 include '../config.php';
+require_once '../API/mail_config.php';
+require_once '../API/brevo_mail.php';
 
 if (!isset($_SESSION['user_id']) || !is_student()) {
     header("Location: ../login.php");
@@ -22,7 +24,6 @@ mysqli_stmt_bind_param($stmtStudent, "i", $userId);
 mysqli_stmt_execute($stmtStudent);
 $student = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtStudent));
 
-// Liste des filières pour le formulaire
 $majorsRes = mysqli_query($conn, "SELECT id, name FROM majors ORDER BY name");
 
 $activeOffer = null;
@@ -61,20 +62,22 @@ if (isset($_POST['launch_internship']) && !$activeOffer) {
         mysqli_begin_transaction($conn);
 
         try {
+            $studentStatus = 'pending_company';
+
             if ($student) {
                 $studentId = (int) $student['id'];
                 $stmtUpd = mysqli_prepare(
                     $conn,
-                    "UPDATE students SET name = ?, major_id = ?, year = ?, internship_status = 'searching' WHERE id = ?"
+                    "UPDATE students SET name = ?, major_id = ?, year = ?, internship_status = ? WHERE id = ?"
                 );
-                mysqli_stmt_bind_param($stmtUpd, "siii", $name, $majorId, $year, $studentId);
+                mysqli_stmt_bind_param($stmtUpd, "siisi", $name, $majorId, $year, $studentStatus, $studentId);
                 mysqli_stmt_execute($stmtUpd);
             } else {
                 $stmtInsStudent = mysqli_prepare(
                     $conn,
-                    "INSERT INTO students (user_id, name, major_id, year, internship_status) VALUES (?, ?, ?, ?, 'searching')"
+                    "INSERT INTO students (user_id, name, major_id, year, internship_status) VALUES (?, ?, ?, ?, ?)"
                 );
-                mysqli_stmt_bind_param($stmtInsStudent, "isii", $userId, $name, $majorId, $year);
+                mysqli_stmt_bind_param($stmtInsStudent, "isiis", $userId, $name, $majorId, $year, $studentStatus);
                 mysqli_stmt_execute($stmtInsStudent);
                 $studentId = (int) mysqli_insert_id($conn);
             }
@@ -108,14 +111,86 @@ if (isset($_POST['launch_internship']) && !$activeOffer) {
             mysqli_stmt_execute($stmtOffer);
             $offerId = (int) mysqli_insert_id($conn);
 
+            $tempPassword = bin2hex(random_bytes(5));
+            $passwordHash = password_hash($tempPassword, PASSWORD_DEFAULT);
+            $companyRole  = 'company';
+
+            $stmtInsUser = mysqli_prepare(
+                $conn,
+                "INSERT INTO `User` (email, password_hash, role) VALUES (?, ?, ?)"
+            );
+            mysqli_stmt_bind_param($stmtInsUser, "sss", $contactEmail, $passwordHash, $companyRole);
+            mysqli_stmt_execute($stmtInsUser);
+            $companyUserId = (int) mysqli_insert_id($conn);
+
+            $stmtLinkOffer = mysqli_prepare(
+                $conn,
+                "UPDATE offer SET company_user = ? WHERE id = ?"
+            );
+            mysqli_stmt_bind_param($stmtLinkOffer, "ii", $companyUserId, $offerId);
+            mysqli_stmt_execute($stmtLinkOffer);
+
             mysqli_commit($conn);
 
-            $companyFormUrl = "http://localhost/internship_platform/company/complete_offer.php?offer_id=" . $offerId;
+            $tempPassword = bin2hex(random_bytes(5));
+            $passwordHash = password_hash($tempPassword, PASSWORD_DEFAULT);
+            $companyRole  = 'company';
 
-            $message = "<div class='alert alert-success'>Internship request (#" . $offerId . ") created for <strong>"
-                     . htmlspecialchars($companyName) . " (" . htmlspecialchars($contactEmail) . ")</strong>. "
-                     . "Company form link: <a href='" . htmlspecialchars($companyFormUrl) . "'>"
-                     . htmlspecialchars($companyFormUrl) . "</a></div>";
+            $stmtInsUser = mysqli_prepare(
+                $conn,
+                "INSERT INTO `User` (email, password_hash, role) VALUES (?, ?, ?)"
+            );
+            mysqli_stmt_bind_param($stmtInsUser, "sss", $contactEmail, $passwordHash, $companyRole);
+            mysqli_stmt_execute($stmtInsUser);
+            $companyUserId = (int) mysqli_insert_id($conn);
+
+            $stmtLinkOffer = mysqli_prepare(
+                $conn,
+                "UPDATE offer SET company_user = ? WHERE id = ?"
+            );
+            mysqli_stmt_bind_param($stmtLinkOffer, "ii", $companyUserId, $offerId);
+            mysqli_stmt_execute($stmtLinkOffer);
+
+            mysqli_commit($conn);
+
+            $schoolName = "ITS";
+            $loginUrl   = "http://localhost/internship_platform/login.php";
+
+            $subject = "Internship Agreement Request - " . $name . ".";
+            $body    = "Dear " . $contactName . ",\n\n"
+                     . "In order to finalize the internship procedure at " . $companyName . ", " . $name . " has initiated an internship agreement request on their school's platform (" . $schoolName . ").\n\n"
+                     . "Please find below the link to access the platform, along with your login email and temporary password:\n"
+                     . "- Login link: " . $loginUrl . "\n"
+                     . "- Login email: " . $contactEmail . "\n"
+                     . "- Temporary password: " . $tempPassword . "\n\n"
+                     . "Once logged in, please complete the following internship offer details as soon as possible:\n"
+                     . "- Job title\n"
+                     . "- Job description / responsibilities\n"
+                     . "- Internship location\n"
+                     . "- Start and end dates\n"
+                     . "- Stipend / salary (if applicable)\n\n"
+                     . "Best regards,\n"
+                     . "Internship Management Platform - " . $schoolName;
+
+            $mailer = new BrevoMailer(BREVO_API_KEY, MAIL_SENDER_EMAIL, MAIL_SENDER_NAME);
+            $mailResult = $mailer->send(
+                $contactEmail,
+                $contactName,
+                $subject,
+                $body,
+                $student['email'] ?? null
+            );
+
+            if ($mailResult['ok']) {
+                $message = "<div class='alert alert-success'>Internship request (#" . $offerId . ") created and email sent to <strong>"
+                         . htmlspecialchars($contactEmail) . "</strong>.</div>";
+            } else {
+                $message = "<div class='alert alert-warning'>Internship request (#" . $offerId . ") created for <strong>"
+                         . htmlspecialchars($companyName) . " (" . htmlspecialchars($contactEmail) . ")</strong>, "
+                         . "but email could not be sent (" . htmlspecialchars($mailResult['error'] ?? 'unknown error') . "). "
+                         . "Login link: <a href='" . htmlspecialchars($loginUrl) . "'>"
+                         . htmlspecialchars($loginUrl) . "</a></div>";
+            }
 
             $activeOffer = [
                 'id' => $offerId,
