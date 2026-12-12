@@ -1,72 +1,82 @@
-CREATE DATABASE internship_platform
-USE internship_platform;
+CREATE DATABASE IF NOT EXISTS db_internship_platform
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE `User` (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    email VARCHAR(190) NOT NULL UNIQUE,
+USE db_internship_platform;
+
+CREATE TABLE `user` (
+    id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(190) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(30) NOT NULL
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE Students (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id BIGINT UNSIGNED NOT NULL,
+CREATE TABLE majors (
+    id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    UNIQUE KEY name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE students (
+    id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT(20) UNSIGNED NOT NULL,
     name VARCHAR(150) NOT NULL,
+    major_id INT(11) NULL DEFAULT NULL,
+    year INT(11) NULL DEFAULT NULL,
     internship_status VARCHAR(50) NOT NULL,
     CONSTRAINT fk_students_user
-        FOREIGN KEY (user_id) REFERENCES `User`(id)
-        ON DELETE CASCADE
-);
-
-CREATE TABLE Notification (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    student_id BIGINT UNSIGNED NOT NULL,
-    sent_by BIGINT UNSIGNED NOT NULL,
-    message TEXT NOT NULL,
-    is_read TINYINT(1) NOT NULL DEFAULT 0,
-    CONSTRAINT fk_notification_student
-        FOREIGN KEY (student_id) REFERENCES Students(id)
+        FOREIGN KEY (user_id) REFERENCES `user`(id)
         ON DELETE CASCADE,
-    CONSTRAINT fk_notification_sender
-        FOREIGN KEY (sent_by) REFERENCES `User`(id)
-        ON DELETE RESTRICT
-);
+    CONSTRAINT fk_students_major
+        FOREIGN KEY (major_id) REFERENCES majors(id)
+        ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE company (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    company_id BIGINT UNSIGNED NULL,
+    id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    company_id BIGINT(20) UNSIGNED NULL DEFAULT NULL,
     company_name VARCHAR(160) NOT NULL,
     contact_name VARCHAR(150) NOT NULL,
     contact_email VARCHAR(190) NOT NULL,
-    phone VARCHAR(40) NULL,
-    password_hash VARCHAR(255) NULL,
-    role VARCHAR(30) NULL,
+    phone VARCHAR(40) NULL DEFAULT NULL,
+    password_hash VARCHAR(255) NULL DEFAULT NULL,
+    role VARCHAR(30) NULL DEFAULT NULL,
     CONSTRAINT fk_company_user
-        FOREIGN KEY (company_id) REFERENCES `User`(id)
+        FOREIGN KEY (company_id) REFERENCES `user`(id)
         ON DELETE SET NULL
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE offer (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    student_id BIGINT UNSIGNED NOT NULL,
-    company_contact BIGINT UNSIGNED NOT NULL,
-    company_user BIGINT UNSIGNED NOT NULL,
-    title VARCHAR(180) NOT NULL,
-    description TEXT NOT NULL,
-    location VARCHAR(150) NOT NULL,
-    start_date DATE NOT NULL,
-    end_date DATE NOT NULL,
-    salary VARCHAR(80) NULL,
+    id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    student_id BIGINT(20) UNSIGNED NOT NULL,
+    company_contact BIGINT(20) UNSIGNED NOT NULL,
+    company_user INT(11) NULL DEFAULT NULL,
+    title VARCHAR(150) NULL DEFAULT NULL,
+    description TEXT NULL DEFAULT NULL,
+    location VARCHAR(150) NULL DEFAULT NULL,
+    start_date DATE NULL DEFAULT NULL,
+    end_date DATE NULL DEFAULT NULL,
+    salary DECIMAL(10,2) NULL DEFAULT NULL,
     status VARCHAR(50) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_offer_student
-        FOREIGN KEY (student_id) REFERENCES Students(id)
+        FOREIGN KEY (student_id) REFERENCES students(id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_offer_company_contact
         FOREIGN KEY (company_contact) REFERENCES company(id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_offer_company_user
-        FOREIGN KEY (company_user) REFERENCES `User`(id)
         ON DELETE RESTRICT
-) 
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE notification (
+    id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    student_id BIGINT(20) UNSIGNED NOT NULL,
+    sent_by BIGINT(20) UNSIGNED NOT NULL,
+    message TEXT NOT NULL,
+    is_read TINYINT(1) NOT NULL DEFAULT 0,
+    CONSTRAINT fk_notification_student
+        FOREIGN KEY (student_id) REFERENCES students(id)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_notification_sender
+        FOREIGN KEY (sent_by) REFERENCES `user`(id)
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
