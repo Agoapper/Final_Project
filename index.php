@@ -12,7 +12,7 @@ switch ($_SESSION['role']) {
         header("Location: index_school.php");
         exit;
     case 'student':
-        header("Location: index_student.php");
+        header("Location: student/student_index.php");
         exit;
     case 'company':
         header("Location: index_company.php");
