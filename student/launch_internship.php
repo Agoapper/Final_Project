@@ -153,6 +153,11 @@ if (isset($_POST['launch_internship']) && !$activeOffer) {
 
             mysqli_commit($conn);
 
+            require_once '../notifications.php';
+
+            $notifMsg = "Student {$name} started an internship process with {$companyName}.";
+            notify_all_schools($conn, (int) $userId, $notifMsg, (int) $studentId, (int) $offerId);
+
             $schoolName = "ITS";
             $loginUrl   = "http://localhost/internship_platform/login.php";
 
