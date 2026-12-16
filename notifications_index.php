@@ -109,7 +109,7 @@ $dashboardUrl = 'login.php';
 if ($role === 'student') {
     $dashboardUrl = 'student/Student_index.php';
 } elseif ($role === 'school') {
-    $dashboardUrl = 'school/index.php';
+    $dashboardUrl = 'school_index.php';
 } elseif ($role === 'company') {
     $dashboardUrl = 'company/index.php';
 }

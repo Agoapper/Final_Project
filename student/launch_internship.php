@@ -132,31 +132,10 @@ if (isset($_POST['launch_internship']) && !$activeOffer) {
 
             mysqli_commit($conn);
 
-            $tempPassword = bin2hex(random_bytes(5));
-            $passwordHash = password_hash($tempPassword, PASSWORD_DEFAULT);
-            $companyRole  = 'company';
-
-            $stmtInsUser = mysqli_prepare(
-                $conn,
-                "INSERT INTO `User` (email, password_hash, role) VALUES (?, ?, ?)"
-            );
-            mysqli_stmt_bind_param($stmtInsUser, "sss", $contactEmail, $passwordHash, $companyRole);
-            mysqli_stmt_execute($stmtInsUser);
-            $companyUserId = (int) mysqli_insert_id($conn);
-
-            $stmtLinkOffer = mysqli_prepare(
-                $conn,
-                "UPDATE offer SET company_user = ? WHERE id = ?"
-            );
-            mysqli_stmt_bind_param($stmtLinkOffer, "ii", $companyUserId, $offerId);
-            mysqli_stmt_execute($stmtLinkOffer);
-
-            mysqli_commit($conn);
-
             require_once '../notifications.php';
 
             $notifMsg = "Student {$name} started an internship process with {$companyName}.";
-            notify_all_schools($conn, (int) $userId, $notifMsg, (int) $studentId, (int) $offerId);
+            notify_schools($conn, (int) $userId, $notifMsg, (int) $studentId, (int) $offerId);
 
             $schoolName = "ITS";
             $loginUrl   = "http://localhost/internship_platform/login.php";

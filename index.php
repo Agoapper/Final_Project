@@ -15,7 +15,7 @@ switch ($_SESSION['role']) {
         header("Location: student/student_index.php");
         exit;
     case 'company':
-        header("Location: index_company.php");
+        header("Location: company/index.php");
         exit;
     default:
         header("Location: logout.php");
