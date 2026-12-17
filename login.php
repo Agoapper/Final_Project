@@ -17,13 +17,21 @@ if (isset($_POST['login'])) {
     $stmt = mysqli_prepare($conn, "SELECT id, email, password_hash, role FROM `User` WHERE email = ?");
     mysqli_stmt_bind_param($stmt, "s", $email);
     mysqli_stmt_execute($stmt);
-    $user = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    $result = mysqli_stmt_get_result($stmt);
 
-    if ($user && password_verify($password, $user['password_hash'])) {
+    $matchedUser = null;
+    while ($row = mysqli_fetch_assoc($result)) {
+        if (!empty($row['password_hash']) && password_verify($password, $row['password_hash'])) {
+            $matchedUser = $row;
+            break;
+        }
+    }
+
+    if ($matchedUser) {
         session_regenerate_id(true);
-        $_SESSION['user_id'] = $user['id'];
-        $_SESSION['email'] = $user['email'];
-        $_SESSION['role'] = $user['role'];
+        $_SESSION['user_id'] = $matchedUser['id'];
+        $_SESSION['email'] = $matchedUser['email'];
+        $_SESSION['role'] = $matchedUser['role'];
         header("Location: index.php");
         exit;
     } else {
