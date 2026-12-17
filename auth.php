@@ -28,12 +28,12 @@ function send_security_headers(): void
     header("Referrer-Policy: same-origin");
     header(
         "Content-Security-Policy: default-src 'self'; "
+        . "img-src 'self' https://quickchart.io data:; "
         . "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
         . "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
         . "frame-ancestors 'none'"
     );
 }
-
 send_security_headers();
 
 function destroy_current_session(): void

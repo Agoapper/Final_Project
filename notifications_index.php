@@ -2,117 +2,94 @@
 // notifications_index.php 
 include 'auth.php';
 include 'config.php';
-require_once 'notifications.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit;
-}
+require_login('login.php');
 
 $userId = (int) $_SESSION['user_id'];
 $role = $_SESSION['role'] ?? '';
-$feedback = "";
+$errorMsg = '';
 
 
-if (isset($_POST['mark_read'], $_POST['notif_id'])) {
-    $notifId = (int) $_POST['notif_id'];
-    $stmtRead = mysqli_prepare(
-        $conn,
-        "UPDATE notification n
-         LEFT JOIN students s ON n.student_id = s.id
-         SET n.is_read = 1
-         WHERE n.id = ? AND (n.recipient_id = ? OR s.user_id = ?)"
-    );
-    mysqli_stmt_bind_param($stmtRead, "iii", $notifId, $userId, $userId);
-    mysqli_stmt_execute($stmtRead);
-}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+        http_response_code(403);
+        die("403 - Invalid or missing CSRF token.");
+    }
 
-if (isset($_POST['mark_all_read'])) {
-    $stmtAll = mysqli_prepare(
-        $conn,
-        "UPDATE notification n
-         LEFT JOIN students s ON n.student_id = s.id
-         SET n.is_read = 1
-         WHERE (n.recipient_id = ? OR s.user_id = ?) AND n.is_read = 0"
-    );
-    mysqli_stmt_bind_param($stmtAll, "ii", $userId, $userId);
-    mysqli_stmt_execute($stmtAll);
-}
-
-if ($role === 'school' && isset($_POST['send_reminder'])) {
-    $targetStudentId = (int) ($_POST['target_student_id'] ?? 0); 
-    $reminderText = trim($_POST['reminder_message'] ?? '');
-
-    if ($reminderText === '') {
-        $feedback = "<div class='alert alert-danger'>Please enter a message before sending.</div>";
-    } else {
-        if ($targetStudentId > 0) {
-            $stmtTarget = mysqli_prepare(
-                $conn,
-                "SELECT id, user_id, name FROM students WHERE id = ? LIMIT 1"
-            );
-            mysqli_stmt_bind_param($stmtTarget, "i", $targetStudentId);
-            mysqli_stmt_execute($stmtTarget);
-            $st = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtTarget));
-
-            if ($st && create_notification($conn, (int) $st['user_id'], $userId, $reminderText, (int) $st['id'], null)) {
-                $feedback = "<div class='alert alert-success'>Reminder sent to <strong>" . htmlspecialchars($st['name']) . "</strong>.</div>";
+    try {
+        if (isset($_POST['mark_read'], $_POST['notif_id'])) {
+            $notifId = (int) $_POST['notif_id'];
+            if ($notifId > 0) {
+                $stmtRead = mysqli_prepare(
+                    $conn,
+                    "UPDATE notification n
+                     LEFT JOIN students s ON n.student_id = s.id
+                     SET n.is_read = 1
+                     WHERE n.id = ? AND (n.recipient_id = ? OR (n.recipient_id IS NULL AND s.user_id = ?))"
+                );
+                mysqli_stmt_bind_param($stmtRead, "iii", $notifId, $userId, $userId);
+                mysqli_stmt_execute($stmtRead);
             }
-        } else {
-            $resSearch = mysqli_query(
+        } elseif (isset($_POST['mark_all_read'])) {
+            $stmtAll = mysqli_prepare(
                 $conn,
-                "SELECT id, user_id FROM students WHERE internship_status = 'searching'"
+                "UPDATE notification n
+                 LEFT JOIN students s ON n.student_id = s.id
+                 SET n.is_read = 1
+                 WHERE (n.recipient_id = ? OR (n.recipient_id IS NULL AND s.user_id = ?))
+                   AND n.is_read = 0"
             );
-            $count = 0;
-            while ($st = mysqli_fetch_assoc($resSearch)) {
-                if (create_notification($conn, (int) $st['user_id'], $userId, $reminderText, (int) $st['id'], null)) {
-                    $count++;
-                }
-            }
-            $feedback = "<div class='alert alert-success'>Reminder sent to <strong>{$count}</strong> student(s) currently searching.</div>";
+            mysqli_stmt_bind_param($stmtAll, "ii", $userId, $userId);
+            mysqli_stmt_execute($stmtAll);
         }
+    } catch (Throwable $e) {
+        error_log("notifications_index.php POST: " . $e->getMessage());
+        $_SESSION['notif_error'] = "Unable to update notification status.";
     }
+
+    header("Location: notifications_index.php");
+    exit;
 }
 
-$searchingStudents = [];
-if ($role === 'school') {
-    $resSt = mysqli_query(
+if (!empty($_SESSION['notif_error'])) {
+    $errorMsg = (string) $_SESSION['notif_error'];
+    unset($_SESSION['notif_error']);
+}
+
+
+$notifications = [];
+try {
+    $stmtList = mysqli_prepare(
         $conn,
-        "SELECT s.id, s.name, s.year, m.name AS major_name
-         FROM students s
-         LEFT JOIN majors m ON s.major_id = m.id
-         WHERE s.internship_status = 'searching'
-         ORDER BY s.name ASC"
+        "SELECT n.id, n.message, n.is_read, n.created_at, n.offer_id,
+                u.email AS sender_email, u.role AS sender_role,
+                o.title AS offer_title, o.status AS offer_status
+         FROM notification n
+         LEFT JOIN students s ON n.student_id = s.id
+         LEFT JOIN `user` u ON n.sent_by = u.id
+         LEFT JOIN offer o ON n.offer_id = o.id
+         WHERE n.recipient_id = ? OR (n.recipient_id IS NULL AND s.user_id = ?)
+         ORDER BY n.is_read ASC, n.created_at DESC, n.id DESC"
     );
-    while ($row = mysqli_fetch_assoc($resSt)) {
-        $searchingStudents[] = $row;
+    mysqli_stmt_bind_param($stmtList, "ii", $userId, $userId);
+    mysqli_stmt_execute($stmtList);
+    $res = mysqli_stmt_get_result($stmtList);
+    while ($row = mysqli_fetch_assoc($res)) {
+        $notifications[] = $row;
     }
+} catch (Throwable $e) {
+    error_log("notifications_index.php GET: " . $e->getMessage());
+    $errorMsg = "Unable to load your notifications right now.";
 }
 
-$stmtList = mysqli_prepare(
-    $conn,
-    "SELECT n.id, n.message, n.is_read, n.created_at, n.offer_id,
-            u.email AS sender_email, u.role AS sender_role,
-            o.title AS offer_title, o.status AS offer_status
-     FROM notification n
-     LEFT JOIN students s ON n.student_id = s.id
-     LEFT JOIN `user` u ON n.sent_by = u.id
-     LEFT JOIN offer o ON n.offer_id = o.id
-     WHERE n.recipient_id = ? OR (n.recipient_id IS NULL AND s.user_id = ?)
-     ORDER BY n.is_read ASC, n.created_at DESC, n.id DESC"
-);
-mysqli_stmt_bind_param($stmtList, "ii", $userId, $userId);
-mysqli_stmt_execute($stmtList);
-$notifications = mysqli_stmt_get_result($stmtList);
+$dashboardUrl = match ($role) {
+    'student' => 'student/Student_index.php',
+    'school'  => 'school/index.php',
+    'company' => 'company/index.php',
+    default   => 'login.php',
+};
 
-$dashboardUrl = 'login.php';
-if ($role === 'student') {
-    $dashboardUrl = 'student/Student_index.php';
-} elseif ($role === 'school') {
-    $dashboardUrl = 'school_index.php';
-} elseif ($role === 'company') {
-    $dashboardUrl = 'company/index.php';
-}
+$csrf = htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -129,47 +106,25 @@ if ($role === 'student') {
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h3 class="mb-0">Notifications</h3>
             <div class="d-flex gap-2">
-                <form method="POST" class="m-0">
-                    <button type="submit" name="mark_all_read" class="btn btn-outline-secondary btn-sm">
-                        Mark all as read
-                    </button>
-                </form>
-                <a href="<?= htmlspecialchars($dashboardUrl) ?>" class="btn btn-secondary btn-sm">Back to Dashboard</a>
+                <?php if ($role === 'school'): ?>
+                    <a href="school/notifications.php" class="btn btn-dark btn-sm">Send reminders</a>
+                <?php endif; ?>
+                <?php if (!empty($notifications)): ?>
+                    <form method="POST" action="" class="m-0">
+                        <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                        <button type="submit" name="mark_all_read" class="btn btn-outline-secondary btn-sm">
+                            Mark all as read
+                        </button>
+                    </form>
+                <?php endif; ?>
+                <a href="<?= htmlspecialchars($dashboardUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-secondary btn-sm">
+                    Back to Dashboard
+                </a>
             </div>
         </div>
 
-        <?= $feedback ?>
-
-        <?php if ($role === 'school'): ?>
-            <div class="card shadow-sm mb-4">
-                <div class="card-header bg-dark text-white">
-                    <h5 class="mb-0">Send Reminder to Students Without an Internship</h5>
-                </div>
-                <div class="card-body">
-                    <form method="POST" class="row g-3">
-                        <div class="col-md-4">
-                            <label for="target_student_id" class="form-label">Recipient</label>
-                            <select name="target_student_id" id="target_student_id" class="form-select">
-                                <option value="0">All searching students (<?= count($searchingStudents) ?>)</option>
-                                <?php foreach ($searchingStudents as $st): ?>
-                                    <option value="<?= (int) $st['id'] ?>">
-                                        <?= htmlspecialchars($st['name']) ?>
-                                        <?= $st['major_name'] ? ' - ' . htmlspecialchars($st['major_name']) : '' ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="reminder_message" class="form-label">Message</label>
-                            <input type="text" name="reminder_message" id="reminder_message" class="form-control"
-                                   value="Reminder: Please update your internship search status or submit your company contact details." required>
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            <button type="submit" name="send_reminder" class="btn btn-secondary w-100">Send</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+        <?php if ($errorMsg !== ''): ?>
+            <div class="alert alert-danger"><?= htmlspecialchars($errorMsg, ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
 
         <div class="card shadow-sm">
@@ -177,12 +132,12 @@ if ($role === 'student') {
                 <h5 class="mb-0">Your Inbox</h5>
             </div>
             <div class="list-group list-group-flush">
-                <?php if (mysqli_num_rows($notifications) === 0): ?>
+                <?php if (empty($notifications)): ?>
                     <div class="list-group-item text-muted py-4 text-center">
                         No notifications yet.
                     </div>
                 <?php else: ?>
-                    <?php while ($n = mysqli_fetch_assoc($notifications)): ?>
+                    <?php foreach ($notifications as $n): ?>
                         <div class="list-group-item d-flex justify-content-between align-items-start <?= !$n['is_read'] ? 'bg-white fw-semibold' : 'bg-light text-muted' ?>">
                             <div class="me-3">
                                 <div class="mb-1">
@@ -192,20 +147,21 @@ if ($role === 'student') {
                                     <?php if (!empty($n['offer_id'])): ?>
                                         <span class="badge bg-secondary me-1">
                                             Offer #<?= (int) $n['offer_id'] ?>
-                                            <?= $n['offer_status'] ? '(' . htmlspecialchars($n['offer_status']) . ')' : '' ?>
+                                            <?= !empty($n['offer_status']) ? '(' . htmlspecialchars($n['offer_status'], ENT_QUOTES, 'UTF-8') . ')' : '' ?>
                                         </span>
                                     <?php endif; ?>
-                                    <span><?= htmlspecialchars($n['message']) ?></span>
+                                    <span><?= nl2br(htmlspecialchars($n['message'] ?? '', ENT_QUOTES, 'UTF-8')) ?></span>
                                 </div>
                                 <small class="text-muted">
-                                    From: <?= htmlspecialchars($n['sender_role'] ?? 'system') ?>
-                                    (<?= htmlspecialchars($n['sender_email'] ?? '') ?>)
-                                    • <?= htmlspecialchars($n['created_at']) ?>
+                                    From: <?= htmlspecialchars($n['sender_role'] ?? 'system', ENT_QUOTES, 'UTF-8') ?>
+                                    <?= !empty($n['sender_email']) ? '(' . htmlspecialchars($n['sender_email'], ENT_QUOTES, 'UTF-8') . ')' : '' ?>
+                                    — <?= htmlspecialchars($n['created_at'] ?? '', ENT_QUOTES, 'UTF-8') ?>
                                 </small>
                             </div>
 
                             <?php if (!$n['is_read']): ?>
-                                <form method="POST" class="m-0">
+                                <form method="POST" action="" class="m-0">
+                                    <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
                                     <input type="hidden" name="notif_id" value="<?= (int) $n['id'] ?>">
                                     <button type="submit" name="mark_read" class="btn btn-sm btn-outline-secondary">
                                         Mark read
@@ -213,7 +169,7 @@ if ($role === 'student') {
                                 </form>
                             <?php endif; ?>
                         </div>
-                    <?php endwhile; ?>
+                    <?php endforeach; ?>
                 <?php endif; ?>
             </div>
         </div>
