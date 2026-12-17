@@ -1,6 +1,8 @@
 <?php
 // auth.php
 
+require_once __DIR__ . '/security.php';
+
 if (session_status() === PHP_SESSION_NONE) {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
@@ -16,25 +18,9 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-const SESSION_IDLE_TIMEOUT = 1800; // 30 minutes
-
-function send_security_headers(): void
-{
-    if (headers_sent()) {
-        return;
-    }
-    header("X-Content-Type-Options: nosniff");
-    header("X-Frame-Options: DENY");
-    header("Referrer-Policy: same-origin");
-    header(
-        "Content-Security-Policy: default-src 'self'; "
-        . "img-src 'self' https://quickchart.io data:; "
-        . "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
-        . "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
-        . "frame-ancestors 'none'"
-    );
-}
 send_security_headers();
+
+const SESSION_IDLE_TIMEOUT = 1800; // 30 min ( 3 * 600 s) 
 
 function destroy_current_session(): void
 {

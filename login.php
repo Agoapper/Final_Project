@@ -1,7 +1,24 @@
 <?php
 // login.php
-session_start();
-include 'config.php';
+require_once __DIR__ . '/security.php';
+include __DIR__ . '/config.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
+
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'domain'   => '',
+        'secure'   => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+send_security_headers();
 
 if (isset($_SESSION['user_id'])) {
     header("Location: index.php");
@@ -9,33 +26,45 @@ if (isset($_SESSION['user_id'])) {
 }
 
 $error = "";
+$ip = client_ip();
 
-if (isset($_POST['login'])) {
-    $email = trim($_POST['email']);
-    $password = $_POST['password'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !check_body_size()) {
+    $error = "Request payload is too large.";
+} elseif (isset($_POST['login'])) {
+    $retryAfter = login_limiter_blocked($ip, 3, 60);
 
-    $stmt = mysqli_prepare($conn, "SELECT id, email, password_hash, role FROM `User` WHERE email = ?");
-    mysqli_stmt_bind_param($stmt, "s", $email);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-
-    $matchedUser = null;
-    while ($row = mysqli_fetch_assoc($result)) {
-        if (!empty($row['password_hash']) && password_verify($password, $row['password_hash'])) {
-            $matchedUser = $row;
-            break;
-        }
-    }
-
-    if ($matchedUser) {
-        session_regenerate_id(true);
-        $_SESSION['user_id'] = $matchedUser['id'];
-        $_SESSION['email'] = $matchedUser['email'];
-        $_SESSION['role'] = $matchedUser['role'];
-        header("Location: index.php");
-        exit;
+    if ($retryAfter > 0) {
+        $error = "Too many failed attempts. Please wait {$retryAfter} seconds.";
     } else {
-        $error = "Incorrect email or password.";
+        $email = trim($_POST['email'] ?? '');
+        $password = $_POST['password'] ?? '';
+
+        $stmt = mysqli_prepare($conn, "SELECT id, email, password_hash, role FROM `User` WHERE email = ?");
+        mysqli_stmt_bind_param($stmt, "s", $email);
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+
+        $matchedUser = null;
+        while ($row = mysqli_fetch_assoc($result)) {
+            if (!empty($row['password_hash']) && password_verify($password, $row['password_hash'])) {
+                $matchedUser = $row;
+                break;
+            }
+        }
+
+        if ($matchedUser) {
+            login_limiter_reset($ip);
+            session_regenerate_id(true);
+            $_SESSION['user_id'] = $matchedUser['id'];
+            $_SESSION['email'] = $matchedUser['email'];
+            $_SESSION['role'] = $matchedUser['role'];
+            $_SESSION['session_expires'] = time() + 1800;
+            header("Location: index.php");
+            exit;
+        } else {
+            login_limiter_fail($ip);
+            $error = "Incorrect email or password.";
+        }
     }
 }
 ?>

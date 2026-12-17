@@ -1,14 +1,18 @@
 <?php
-// security.php — calqué sur security.go du cours
+// security.php
 
 function send_security_headers(): void
 {
+    if (headers_sent()) {
+        return;
+    }
     header("X-Content-Type-Options: nosniff");
     header("X-Frame-Options: DENY");
     header("Referrer-Policy: same-origin");
     header(
         "Content-Security-Policy: default-src 'self'; "
-        . "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+        . "img-src 'self' https://quickchart.io data:; "
+        . "script-src 'self' https://cdn.jsdelivr.net https://quickchart.io 'unsafe-inline'; "
         . "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
         . "frame-ancestors 'none'"
     );
