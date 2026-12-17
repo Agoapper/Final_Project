@@ -9,6 +9,22 @@ $schoolUserId = (int) $_SESSION['user_id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
 
+    // --- Delete one notification (the D in CRUD) ---
+    if (isset($_POST['delete_id'])) {
+        $deleteId = (int) $_POST['delete_id'];
+        $stmt = mysqli_prepare($conn, "DELETE FROM notification WHERE id = ?");
+        mysqli_stmt_bind_param($stmt, "i", $deleteId);
+        mysqli_stmt_execute($stmt);
+
+        if (mysqli_stmt_affected_rows($stmt) > 0) {
+            flash_set('success', "Notification #$deleteId deleted.");
+        } else {
+            flash_set('warning', "Notification #$deleteId was not found.");
+        }
+        header("Location: notifications.php");
+        exit;
+    }
+
     $message = trim($_POST['message'] ?? '');
     if ($message === '' || mb_strlen($message) > 500) {
         flash_set('danger', 'The message must be between 1 and 500 characters.');
@@ -150,6 +166,7 @@ $history = mysqli_stmt_get_result($stmtHistory);
                                     <th>Message</th>
                                     <th>Sent by</th>
                                     <th>Read</th>
+                                    <th>Action</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -161,6 +178,13 @@ $history = mysqli_stmt_get_result($stmtHistory);
                                         <td><?= nl2br(e($n['message'])) ?></td>
                                         <td><?= e($n['sender']) ?></td>
                                         <td><?= $n['is_read'] ? 'Yes' : 'No' ?></td>
+                                        <td>
+                                            <form method="POST" action="" onsubmit="return confirm('Delete notification #<?= (int) $n['id'] ?>?');">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="delete_id" value="<?= (int) $n['id'] ?>">
+                                                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                            </form>
+                                        </td>
                                     </tr>
                                 <?php endwhile; ?>
                             </tbody>
