@@ -26,15 +26,16 @@ if (!$offerId) {
 }
 
 // Fetch only an offer belonging to this company
-$stmt = mysqli_prepare($conn,
+$stmt = mysqli_prepare(
+    $conn,
     "SELECT o.id, o.student_id, o.title, o.description,
             o.location, o.start_date, o.end_date, o.salary,
             o.status, s.name AS student_name
      FROM offer o
      JOIN students s ON s.id = o.student_id
-     JOIN company c ON o.company_contact = c.id
-WHERE o.id = ? AND c.company_id = ?
-LIMIT 1"
+     LEFT JOIN company c ON o.company_contact = c.id
+     WHERE o.id = ? AND o.company_user = ?
+     LIMIT 1"
 );
 
 mysqli_stmt_bind_param($stmt, "ii", $offerId, $userId);
@@ -90,17 +91,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $newStatus = 'pending_school';
 
 
-    $update = mysqli_prepare($conn,
-    "UPDATE offer
-     SET title = ?, description = ?, location = ?,
-         start_date = ?, end_date = ?, salary = ?,
-         status = ?, latitude = ?, longitude = ?
-     WHERE id = ?
-       AND company_contact IN (
-           SELECT id FROM company WHERE company_id = ?
-       )
-       AND status IN ('pending_company', 'pending_school')"
-        );
+    $update = mysqli_prepare(
+                $conn,
+                "UPDATE offer
+                 SET title = ?, description = ?, location = ?,
+                     start_date = ?, end_date = ?, salary = ?,
+                     status = ?, latitude = ?, longitude = ?
+                 WHERE id = ?
+                   AND company_user = ?
+                   AND status IN ('pending_company', 'pending_school')"
+            );
+
+            if (!$update) {
+                throw new Exception("Prepare offer failed: " . mysqli_error($conn));
+            }
 
 
            
@@ -146,7 +150,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } catch (Throwable $e) {
             mysqli_rollback($conn);
-            $message = "Could not save offer. Please try again.";
+            $stmtErr = mysqli_stmt_error($update) ?: mysqli_stmt_error($studentUpdate);
+            $message = "Could not save offer: " . htmlspecialchars($e->getMessage() . ($stmtErr ? " | SQL: " . $stmtErr : ""));
         }
     }
 

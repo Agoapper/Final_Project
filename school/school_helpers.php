@@ -18,13 +18,16 @@ header("Referrer-Policy: same-origin");
 const STUDENT_STATUSES = ['searching', 'pending_company', 'pending_school', 'approved'];
 
 // --- CSRF protection for every POST form ---
-function csrf_token(): string
-{
-    if (empty($_SESSION['csrf_token'])) {
-        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+if (!function_exists('csrf_token')) {
+    function csrf_token(): string
+    {
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['csrf_token'];
     }
-    return $_SESSION['csrf_token'];
 }
+
 
 function csrf_field(): string
 {

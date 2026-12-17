@@ -10,5 +10,5 @@ $stmt = mysqli_prepare($conn, "INSERT INTO `User` (email, password_hash, role) V
 mysqli_stmt_bind_param($stmt, "sss", $email, $password, $role);
 mysqli_stmt_execute($stmt);
 
-echo "Student account created. Email: student_test@gmail.com, Password: school123. Delete this file now!";
+echo "Student account created. Email: student_test@gmail.com, Password: student123. Delete this file now!";
 ?>

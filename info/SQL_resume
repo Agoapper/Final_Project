@@ -54,6 +54,8 @@ CREATE TABLE offer (
     title VARCHAR(150) NULL DEFAULT NULL,
     description TEXT NULL DEFAULT NULL,
     location VARCHAR(150) NULL DEFAULT NULL,
+    latitude DECIMAL(10, 7) NULL,
+    longitude DECIMAL(10, 7) NULL,
     start_date DATE NULL DEFAULT NULL,
     end_date DATE NULL DEFAULT NULL,
     salary DECIMAL(10,2) NULL DEFAULT NULL,

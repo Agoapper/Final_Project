@@ -9,13 +9,13 @@ if (!isset($_SESSION['user_id'])) {
 
 switch ($_SESSION['role']) {
     case 'school':
-        header("Location: index_school.php");
+        header("Location: school/index.php");
         exit;
     case 'student':
         header("Location: student/student_index.php");
         exit;
     case 'company':
-        header("Location: index_company.php");
+        header("Location: company/index.php");
         exit;
     default:
         header("Location: logout.php");

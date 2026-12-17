@@ -75,15 +75,18 @@ $searchingTotal = (int) mysqli_fetch_row(mysqli_query(
 ))[0];
 
 // History: latest 50 notifications
-$history = mysqli_query(
+$stmtHistory = mysqli_prepare(
     $conn,
     "SELECT n.id, n.message, n.is_read, s.name AS student_name, s.internship_status, u.email AS sender
      FROM notification n
      JOIN students s ON n.student_id = s.id
      JOIN `user` u ON n.sent_by = u.id
+     WHERE u.role = 'school'
      ORDER BY n.id DESC
      LIMIT 50"
 );
+mysqli_stmt_execute($stmtHistory);
+$history = mysqli_stmt_get_result($stmtHistory);
 ?>
 <!DOCTYPE html>
 <html lang="en">
