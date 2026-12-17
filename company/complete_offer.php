@@ -65,18 +65,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $salaryInput = trim($_POST['salary'] ?? '');
 
     $salary = $salaryInput === '' ? null : $salaryInput;
+    $today = date('Y-m-d');
 
     if ($title === '' || $description === '' || $location === ''
         || $startDate === '' || $endDate === '') {
         $message = "Please complete all required fields.";
     } elseif (strtotime($startDate) === false ||
-              strtotime($endDate) === false ||
-              $startDate > $endDate) {
-        $message = "Please enter valid dates. End date must be after start date.";
+            strtotime($endDate) === false) {
+        $message = "Please enter valid dates.";
+    } elseif ($startDate <= $today) {
+        $message = "Start date must be after today.";
+    } elseif ($startDate > $endDate) {
+        $message = "End date must be after start date.";
     } elseif ($salary !== null &&
-              (!is_numeric($salary) || $salary < 0 || $salary > 99999999.99)) {
+            (!is_numeric($salary) || $salary < 0 || $salary > 99999999.99)) {
         $message = "Please enter a valid non-negative salary.";
-        } else {
+    } else {
     $geo = geocodeAddress($location);
 
     if ($geo === false) {
