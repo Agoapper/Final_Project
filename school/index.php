@@ -72,10 +72,20 @@ $pendingOffers = mysqli_query(
     "SELECT o.id, o.title, o.created_at, s.name AS student_name, c.company_name
      FROM offer o
      JOIN students s ON o.student_id = s.id
-     JOIN company c ON o.company_contact = c.id
+     LEFT JOIN company c ON o.company_contact = c.id
      WHERE o.status = 'pending_school'
      ORDER BY o.created_at ASC
      LIMIT 5"
+);
+
+// --- Recent users for quick edit / delete ---
+$recentUsers = mysqli_query(
+    $conn,
+    "SELECT u.id, u.email, u.role, s.name AS student_name
+     FROM `User` u
+     LEFT JOIN students s ON s.user_id = u.id
+     ORDER BY u.id DESC
+     LIMIT 10"
 );
 ?>
 <!DOCTYPE html>
@@ -156,7 +166,7 @@ $pendingOffers = mysqli_query(
                                 <tr>
                                     <td><a href="offers.php#offer-<?= (int) $o['id'] ?>">#<?= (int) $o['id'] ?></a></td>
                                     <td><?= e($o['student_name']) ?></td>
-                                    <td><?= e($o['company_name']) ?></td>
+                                    <td><?= e($o['company_name'] ?? '-') ?></td>
                                     <td><?= e($o['title'] ?? '-') ?></td>
                                     <td><?= e($o['created_at']) ?></td>
                                 </tr>
@@ -174,11 +184,61 @@ $pendingOffers = mysqli_query(
                 <h5 class="mb-0">Actions</h5>
             </div>
             <div class="card-body">
-                <div class="d-grid gap-3 d-md-flex">
+                <div class="d-grid gap-3 d-md-flex flex-wrap">
                     <a href="students.php" class="btn btn-secondary text-white btn-lg flex-fill">Manage students</a>
                     <a href="offers.php" class="btn btn-secondary text-white btn-lg flex-fill">Review offers</a>
                     <a href="notifications.php" class="btn btn-secondary text-white btn-lg flex-fill">Send reminders</a>
+                    <a href="create_user.php" class="btn btn-success text-white btn-lg flex-fill">Add user</a>
                 </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Recent Users</h5>
+                <a href="create_user.php" class="btn btn-sm btn-success">+ Add user</a>
+            </div>
+            <div class="card-body">
+                <?php if ($recentUsers && mysqli_num_rows($recentUsers) > 0): ?>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Email</th>
+                                    <th>Role</th>
+                                    <th>Student name</th>
+                                    <th style="width: 180px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php while ($u = mysqli_fetch_assoc($recentUsers)): ?>
+                                    <tr>
+                                        <td>#<?= (int) $u['id'] ?></td>
+                                        <td><?= e($u['email']) ?></td>
+                                        <td><span class="badge bg-secondary"><?= e($u['role']) ?></span></td>
+                                        <td><?= e($u['student_name'] ?? '-') ?></td>
+                                        <td>
+                                            <div class="d-flex gap-2">
+                                                <a href="edit_user.php?id=<?= (int) $u['id'] ?>" class="btn btn-sm btn-warning">Edit</a>
+                                                <?php if ((int) $u['id'] !== (int) ($_SESSION['user_id'] ?? 0)): ?>
+                                                    <form method="POST" action="delete_user.php" class="m-0"
+                                                          onsubmit="return confirm('Delete user #<?= (int) $u['id'] ?>?');">
+                                                        <?= csrf_field() ?>
+                                                        <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                                    </form>
+                                                <?php endif; ?>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <?php endwhile; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php else: ?>
+                    <p class="text-muted mb-0">No users found.</p>
+                <?php endif; ?>
             </div>
         </div>
     </div>
