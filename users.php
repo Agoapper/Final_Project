@@ -2,7 +2,6 @@
 // users.php
 include 'auth.php';
 include 'config.php';
-require_admin();
 $message = "";
 if (isset($_POST['add_user'])) {
     $username = trim($_POST['username']);

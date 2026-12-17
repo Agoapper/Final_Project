@@ -28,8 +28,6 @@ function client_ip(): string
     return $_SERVER['REMOTE_ADDR'] ?? 'unknown';
 }
 
-// Rate limiter en session (ou fichier/BDD) sur le modèle du limiter du cours
-// Mets $maxFails = 3 si tu veux bloquer dès 3 essais ratés (5 dans l'exemple du cours)
 function login_limiter_blocked(string $ip, int $maxFails = 3, int $windowSeconds = 60): int
 {
     $now = time();
