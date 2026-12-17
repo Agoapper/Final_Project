@@ -1,5 +1,5 @@
 <?php
-// notifications_index.php 
+// notifications_index.php
 include 'auth.php';
 include 'config.php';
 
@@ -8,7 +8,6 @@ require_login('login.php');
 $userId = (int) $_SESSION['user_id'];
 $role = $_SESSION['role'] ?? '';
 $errorMsg = '';
-
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
@@ -41,10 +40,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             mysqli_stmt_bind_param($stmtAll, "ii", $userId, $userId);
             mysqli_stmt_execute($stmtAll);
+        } elseif (isset($_POST['delete_notif'], $_POST['notif_id'])) {
+            $notifId = (int) $_POST['notif_id'];
+            if ($notifId > 0) {
+                $stmtDel = mysqli_prepare(
+                    $conn,
+                    "DELETE n FROM notification n
+                     LEFT JOIN students s ON n.student_id = s.id
+                     WHERE n.id = ? AND (n.recipient_id = ? OR (n.recipient_id IS NULL AND s.user_id = ?))"
+                );
+                mysqli_stmt_bind_param($stmtDel, "iii", $notifId, $userId, $userId);
+                mysqli_stmt_execute($stmtDel);
+            }
+        } elseif (isset($_POST['delete_all'])) {
+            $stmtDelAll = mysqli_prepare(
+                $conn,
+                "DELETE n FROM notification n
+                 LEFT JOIN students s ON n.student_id = s.id
+                 WHERE n.recipient_id = ? OR (n.recipient_id IS NULL AND s.user_id = ?)"
+            );
+            mysqli_stmt_bind_param($stmtDelAll, "ii", $userId, $userId);
+            mysqli_stmt_execute($stmtDelAll);
         }
     } catch (Throwable $e) {
         error_log("notifications_index.php POST: " . $e->getMessage());
-        $_SESSION['notif_error'] = "Unable to update notification status.";
+        $_SESSION['notif_error'] = "Unable to update notifications.";
     }
 
     header("Location: notifications_index.php");
@@ -55,7 +75,6 @@ if (!empty($_SESSION['notif_error'])) {
     $errorMsg = (string) $_SESSION['notif_error'];
     unset($_SESSION['notif_error']);
 }
-
 
 $notifications = [];
 try {
@@ -116,6 +135,12 @@ $csrf = htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8');
                             Mark all as read
                         </button>
                     </form>
+                    <form method="POST" action="" class="m-0" onsubmit="return confirm('Delete all your notifications?');">
+                        <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                        <button type="submit" name="delete_all" class="btn btn-outline-danger btn-sm">
+                            Delete all
+                        </button>
+                    </form>
                 <?php endif; ?>
                 <a href="<?= htmlspecialchars($dashboardUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-secondary btn-sm">
                     Back to Dashboard
@@ -159,15 +184,24 @@ $csrf = htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8');
                                 </small>
                             </div>
 
-                            <?php if (!$n['is_read']): ?>
-                                <form method="POST" action="" class="m-0">
+                            <div class="d-flex gap-2 flex-shrink-0">
+                                <?php if (!$n['is_read']): ?>
+                                    <form method="POST" action="" class="m-0">
+                                        <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                                        <input type="hidden" name="notif_id" value="<?= (int) $n['id'] ?>">
+                                        <button type="submit" name="mark_read" class="btn btn-sm btn-outline-secondary">
+                                            Mark read
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
+                                <form method="POST" action="" class="m-0" onsubmit="return confirm('Delete this notification?');">
                                     <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
                                     <input type="hidden" name="notif_id" value="<?= (int) $n['id'] ?>">
-                                    <button type="submit" name="mark_read" class="btn btn-sm btn-outline-secondary">
-                                        Mark read
+                                    <button type="submit" name="delete_notif" class="btn btn-sm btn-outline-danger">
+                                        Delete
                                     </button>
                                 </form>
-                            <?php endif; ?>
+                            </div>
                         </div>
                     <?php endforeach; ?>
                 <?php endif; ?>
